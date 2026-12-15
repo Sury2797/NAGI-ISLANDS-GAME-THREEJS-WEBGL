@@ -1,0 +1,21 @@
+{
+  "name": "nagi-island",
+  "version": "1.0.0",
+  "description": "Nagi Island \u2014 a cel-shaded coastal drive in Three.js",
+  "scripts": {
+    "build": "node build.cjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "prettier": "^3.10.2",
+    "three": "^0.180.0"
+  },
+  "private": true
+}

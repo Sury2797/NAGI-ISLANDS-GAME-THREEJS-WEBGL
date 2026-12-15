@@ -1,0 +1,925 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Nagi Island · Four Coasts</title>
+    <style>
+      @font-face {
+        font-family: Race;
+        src: url(data:font/woff2;base64,FONT(barlow-condensed/files/barlow-condensed-latin-700-italic));
+      }
+      @font-face {
+        font-family: Coast;
+        src: url(data:font/woff2;base64,FONT(barlow/files/barlow-latin-800-italic));
+      }
+      @font-face {
+        font-family: Road;
+        src: url(data:font/woff2;base64,FONT(barlow/files/barlow-latin-700-normal));
+      }
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --pad: clamp(20px, 3vw, 56px);
+        --sun: #ffda50;
+        --navy: #102039;
+        --map: clamp(148px, 20vh, 204px);
+        color: white;
+        font:
+          16px Road,
+          sans-serif;
+        user-select: none;
+      }
+      body {
+        margin: 0;
+        background: #12263c;
+        overscroll-behavior: none;
+      }
+      #drive,
+      #hud,
+      #load {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+      }
+      #drive {
+        cursor: grab;
+      }
+      #drive:active {
+        cursor: grabbing;
+      }
+      #hud {
+        pointer-events: none;
+        background:
+          radial-gradient(ellipse 27% 18% at 5% 2%, #04275857, transparent),
+          linear-gradient(180deg, #001c4e45, transparent 21%, transparent 72%, #040d245e);
+      }
+      #load {
+        background: #12263c;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        font: italic 2.6rem Coast;
+        z-index: 3;
+      }
+      #load span {
+        font: 14px Road;
+        letter-spacing: 0.15em;
+        color: var(--sun);
+        margin-top: 10px;
+      }
+      .ready #load,
+      body:not(.ready) #hud,
+      [hidden],
+      .hidden #hud {
+        display: none !important;
+      }
+      button,
+      a {
+        color: inherit;
+        font: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+        pointer-events: auto;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button:active,
+      .pressed {
+        transform: scale(0.93);
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid var(--sun);
+        outline-offset: 4px;
+      }
+      #place,
+      nav,
+      #gauge,
+      #mini,
+      #tips,
+      .pedals {
+        position: absolute;
+      }
+      #place {
+        top: calc(var(--pad) * 0.8);
+        left: var(--pad);
+        filter: drop-shadow(0 2px 3px #003978bc);
+      }
+      .kicker {
+        font-size: 0.79rem;
+        letter-spacing: 0.21em;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .kicker:before {
+        content: '';
+        width: 27px;
+        height: 13px;
+        background: repeating-linear-gradient(90deg, var(--sun) 0 6px, transparent 6px 9px);
+        transform: skew(-24deg);
+      }
+      #name {
+        font: clamp(2rem, 3.2vw, 3.1rem)/1.07 Coast;
+        letter-spacing: -0.035em;
+      }
+      nav {
+        top: calc(var(--pad) * 0.8);
+        right: var(--pad);
+        display: flex;
+        gap: 12px;
+      }
+      .round,
+      .pedals button {
+        background: #102240ac;
+        width: 47px;
+        height: 47px;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        border: 1px solid #ffffff69;
+        transition:
+          background 0.16s,
+          transform 0.13s;
+      }
+      svg {
+        width: 22px;
+        height: 22px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #mini {
+        width: var(--map);
+        height: var(--map);
+        left: var(--pad);
+        bottom: var(--pad);
+        padding: 0;
+        box-shadow: 0 4px 13px #071c358a;
+        border: 4px solid white;
+        border-radius: 50%;
+        background: var(--navy);
+      }
+      #mini canvas {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        display: block;
+      }
+      #mini:after {
+        content: 'N';
+        background: var(--navy);
+        border: 2px solid white;
+        position: absolute;
+        top: -12px;
+        left: calc(50% - 13px);
+        width: 22px;
+        height: 22px;
+        line-height: 22px;
+        font-size: 13px;
+        border-radius: 50%;
+      }
+      #gauge {
+        right: var(--pad);
+        bottom: var(--pad);
+        filter: drop-shadow(0 2px 3px #09173266);
+        font-size: clamp(0.85rem, 1.12vw, 1.23rem);
+      }
+      #instruments {
+        display: flex;
+        align-items: flex-end;
+        justify-content: flex-end;
+        gap: 0.79em;
+      }
+      #speed {
+        font: 6.7em/0.9 Race;
+        letter-spacing: -0.04em;
+        font-variant-numeric: tabular-nums;
+      }
+      #units {
+        display: grid;
+        justify-items: center;
+        gap: 0.32em;
+        font: 1em Coast;
+        letter-spacing: 0.045em;
+      }
+      #gear {
+        background: var(--sun);
+        color: var(--navy);
+        font: 1.64em/1.24 Coast;
+        width: 1.37em;
+        text-align: center;
+        transform: skew(-9deg);
+        border-radius: 4px;
+      }
+      #tach {
+        display: flex;
+        justify-content: flex-end;
+        gap: 3px;
+        transform: skew(-20deg);
+        margin: 14px 0 0;
+      }
+      #tach i {
+        height: 0.72em;
+        width: 0.5em;
+        background: #ffffff66;
+      }
+      #tach i:nth-last-child(-n + 4) {
+        background: #ff5541;
+      }
+      #tach i.lit {
+        background: #fff;
+      }
+      #tips {
+        bottom: var(--pad);
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 1.5em;
+        text-shadow: 0 1px 4px #000b;
+        font-size: 14px;
+        transition: opacity 0.3s;
+        white-space: nowrap;
+      }
+      #tips span {
+        display: flex;
+        align-items: center;
+        gap: 0.5em;
+      }
+      kbd {
+        font: 12px Road;
+        letter-spacing: 0.05em;
+        padding: 4px 7px;
+        border: 1px solid #ffffffc9;
+        border-bottom-width: 2px;
+        border-radius: 5px;
+        background: #111f32a8;
+        color: white;
+        text-align: center;
+      }
+      .pedals {
+        display: none;
+      }
+      dialog {
+        color: white;
+        border: 1px solid #ffffff42;
+        padding: 28px;
+        border-radius: 15px;
+        background: #101f34f7;
+        width: min(425px, 94%);
+        max-height: 90dvh;
+        box-shadow: 0 16px 70px #05152f77;
+      }
+      dialog::backdrop {
+        background: #06162780;
+      }
+      h2 {
+        font: 2.25rem Coast;
+        margin: 0 0 21px;
+      }
+      .close {
+        position: absolute;
+        top: 22px;
+        right: 20px;
+        font-size: 26px;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        row-gap: 15px;
+        margin: 10px 0 25px;
+      }
+      dd {
+        margin: 0;
+        justify-self: end;
+      }
+      .action {
+        background: var(--sun);
+        color: var(--navy);
+        border-radius: 6px;
+        padding: 12px 16px;
+        width: 100%;
+        font: 1.1rem Coast;
+      }
+      #pause .row {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 12px;
+      }
+      .row button,
+      .row a {
+        width: 100%;
+        border: 1px solid #ffffff46;
+        border-radius: 6px;
+        text-align: center;
+        padding: 12px 6px;
+      }
+      #chart {
+        width: min(620px, 94%);
+        padding: 22px;
+      }
+      #bigmap {
+        display: block;
+        width: 100%;
+        aspect-ratio: 1;
+        max-height: 62dvh;
+        object-fit: contain;
+        cursor: crosshair;
+        touch-action: none;
+      }
+      #chart p {
+        margin: 13px 0 0;
+        font-size: 0.94rem;
+        text-align: center;
+      }
+      #toast {
+        position: absolute;
+        left: 50%;
+        top: 14%;
+        transform: translateX(-50%);
+        padding: 9px 17px;
+        background: #0d213edb;
+        border-radius: 5px;
+        opacity: 0;
+        transition: opacity 0.18s;
+      }
+      #pointer {
+        position: absolute;
+        left: 50%;
+        top: 8%;
+        transform: translateX(-50%);
+        text-shadow: 0 1px 3px #000;
+      }
+      #pointer b {
+        display: inline-block;
+        font-size: 1.4em;
+        margin-right: 6px;
+        color: var(--sun);
+      }
+      @media (hover: hover) {
+        .round:hover,
+        .row > *:hover {
+          background: #192e47;
+        }
+        .action:hover {
+          background: #ffec92;
+        }
+        #mini:hover {
+          border-color: var(--sun);
+        }
+      }
+      @media (max-width: 960px) {
+        #tips {
+          display: none;
+        }
+        :root {
+          --pad: 21px;
+          --map: 134px;
+        }
+        #gauge {
+          font-size: 0.78rem;
+        }
+      }
+      @media (pointer: coarse), (max-width: 720px) {
+        #tips {
+          display: none;
+        }
+        .pedals {
+          display: flex;
+          bottom: max(18px, env(safe-area-inset-bottom));
+          gap: 10px;
+        }
+        .pedals button {
+          width: 61px;
+          height: 61px;
+          touch-action: none;
+        }
+        .pedals .pressed {
+          background: #f8c844;
+          color: var(--navy);
+        }
+        #steer {
+          left: var(--pad);
+        }
+        #power {
+          right: var(--pad);
+        }
+        #mini,
+        #gauge {
+          bottom: 96px;
+        }
+        #power #hand {
+          height: 48px;
+          width: 48px;
+          align-self: center;
+          font: 16px Coast;
+        }
+        :root {
+          --map: 109px;
+          --pad: 16px;
+        }
+        #gauge {
+          font-size: 10px;
+        }
+      }
+      @media (max-width: 610px), (max-height: 520px) {
+        :root {
+          --pad: 14px;
+          --map: 92px;
+        }
+        nav {
+          gap: 5px;
+        }
+        .round {
+          width: 42px;
+          height: 42px;
+        }
+        svg {
+          width: 19px;
+          height: 19px;
+        }
+        #name {
+          font-size: 1.55rem;
+        }
+        .kicker {
+          font-size: 0.58rem;
+          gap: 6px;
+        }
+        .kicker:before {
+          height: 9px;
+          width: 18px;
+        }
+        #tach {
+          gap: 2px;
+          margin-top: 7px;
+        }
+        #gauge {
+          font-size: 9px;
+        }
+        #place,
+        nav {
+          top: max(15px, env(safe-area-inset-top));
+        }
+        dialog {
+          padding: 20px;
+        }
+      }
+      @media (max-width: 380px), (max-height: 520px) {
+        .pedals button {
+          width: 48px;
+          height: 48px;
+        }
+        .pedals {
+          gap: 5px;
+        }
+        #power #hand {
+          width: 41px;
+          height: 41px;
+        }
+      }
+      @media (max-width: 330px) {
+        nav {
+          gap: 1px;
+        }
+        #name {
+          font-size: 1.23rem;
+        }
+        :root {
+          --pad: 9px;
+        }
+      }
+      @media (max-height: 520px) {
+        #mini,
+        #gauge {
+          bottom: 77px;
+        }
+        :root {
+          --map: 80px;
+        }
+        #speed {
+          font-size: 5em;
+        }
+        #tips {
+          display: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+
+      #tools {
+        display: flex;
+        position: absolute;
+        right: var(--pad);
+        bottom: calc(var(--pad) + clamp(118px, 10vw, 170px));
+        gap: 8px;
+        align-items: center;
+        justify-content: end;
+      }
+      #tools button,
+      #ports button {
+        border: 1px solid #ffffff70;
+        background: #0c2039cd;
+        border-radius: 7px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        font: 15px Coast;
+        padding: 0 13px;
+        min-height: 42px;
+      }
+      #tools button {
+        background: linear-gradient(90deg, #166477ed var(--fill), #0c2039cd var(--fill));
+        touch-action: none;
+      }
+      #tools #focus {
+        background: linear-gradient(90deg, #354c73ed var(--fill), #0c2039cd var(--fill));
+      }
+      #tools #switch {
+        background: #101f34d9;
+      }
+      #tools button.pressed,
+      #tools button:hover,
+      #ports button:hover {
+        background: var(--sun) !important;
+        color: #172339;
+      }
+      #tools svg {
+        width: 17px;
+      }
+      #rideName {
+        font: 16px Coast;
+      }
+      #garage {
+        width: min(390px, 94%);
+      }
+      .ride {
+        width: 100%;
+        padding: 13px 10px;
+        display: flex;
+        text-align: left;
+        gap: 14px;
+        align-items: center;
+        border-top: 1px solid #ffffff29;
+      }
+      .ride:hover,
+      .ride[aria-pressed='true'] {
+        background: #243c52;
+      }
+      .ride strong {
+        font: 25px Coast;
+        color: white;
+        display: block;
+      }
+      .ride i {
+        width: 9px;
+        height: 44px;
+        transform: skew(-9deg);
+      }
+      .ride span {
+        font-size: 14px;
+        color: #c8ddea;
+      }
+      .ride span:last-child {
+        text-align: right;
+        margin-left: auto;
+        color: var(--sun);
+        font-size: 16px;
+      }
+      .ride small {
+        display: block;
+        color: #deeafa;
+        font-size: 13px;
+      }
+      #chart {
+        width: min(640px, 96%);
+        padding: 18px;
+      }
+      #chart h2 {
+        margin: 0 0 12px 4px;
+        font-size: 1.85rem;
+      }
+      #chart .close {
+        top: 10px;
+        right: 14px;
+      }
+      #bigmap {
+        max-height: 54dvh;
+        border-radius: 7px;
+      }
+      #ports {
+        display: flex;
+        gap: 5px;
+        margin: 12px 0 9px;
+      }
+      #ports button {
+        flex: 1;
+        padding: 0 4px;
+      }
+      #chart p,
+      #garage p {
+        color: #bcd4e8;
+        font-size: 14px;
+      }
+      #chart p {
+        margin: 6px 0;
+      }
+      #pointer {
+        padding: 6px 12px;
+        border-radius: 5px;
+        background: #11223eda;
+        white-space: nowrap;
+      }
+      #toast {
+        white-space: nowrap;
+        max-width: 99%;
+        font-size: 14px;
+      }
+      @media (max-width: 1150px) {
+        #tips {
+          display: none;
+        }
+      }
+      @media (pointer: coarse), (max-width: 720px) {
+        #tools {
+          bottom: calc(100px + 9em);
+          gap: 5px;
+          font-size: 10px;
+        }
+        #tools button {
+          min-height: 44px;
+          padding: 0 10px;
+        }
+        #tools #switch {
+          position: fixed;
+          left: var(--pad);
+        }
+        #pointer {
+          top: 11%;
+        }
+      }
+      @media (max-width: 540px) {
+        #tools {
+          top: 72px;
+          bottom: auto;
+          left: var(--pad);
+          justify-content: flex-end;
+        }
+        #tools button {
+          font-size: 13px;
+          padding: 0 8px;
+        }
+        #tools #switch {
+          top: 72px;
+        }
+        #pointer {
+          top: 126px;
+        }
+        #toast {
+          top: 171px;
+        }
+        #rideName {
+          font-size: 14px;
+        }
+      }
+      @media (max-height: 520px) {
+        #tools {
+          bottom: 149px;
+          top: auto;
+        }
+        #tools button {
+          min-height: 38px;
+        }
+        #pointer {
+          top: 4px;
+        }
+        #chart {
+          display: grid;
+          grid-template-columns: 1fr 43%;
+          gap: 4px;
+          align-items: center;
+        }
+        #chart:not([open]) {
+          display: none;
+        }
+        #bigmap {
+          grid-area: 1/1/5/2;
+          max-height: 76dvh;
+        }
+        #chart h2 {
+          font-size: 1.3rem;
+        }
+        #ports {
+          margin: 0;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      @media (max-width: 350px) {
+        #tools svg {
+          display: none;
+        }
+        #tools button {
+          padding: 0 7px;
+        }
+      }
+      @media (min-width: 721px) and (max-aspect-ratio: 16/10) and (pointer: fine) {
+        #tools {
+          top: 96px;
+          bottom: auto;
+        }
+      }
+      @media (min-width: 721px) and (max-aspect-ratio: 1/1) and (pointer: coarse) {
+        #tools {
+          top: 84px;
+          bottom: auto;
+        }
+      }
+      #tach {
+        position: relative;
+      }
+      #tach.rive i.lit {
+        background: #ffffff66;
+      }
+      @media (min-width: 721px) and (max-width: 1270px) and (pointer: fine) {
+        #tools {
+          top: 86px;
+          bottom: auto;
+        }
+      }
+      @media (max-height: 520px) and (min-width: 541px) {
+        #tools {
+          top: 68px;
+          bottom: auto;
+        }
+        #tools button {
+          font-size: 12px;
+          min-height: 35px;
+        }
+      }
+      @media (max-height: 520px) and (max-width: 540px) {
+        #chart[open] {
+          display: block;
+        }
+        #tools {
+          top: 68px;
+          bottom: auto;
+        }
+      }
+      #load a {font: 16px Road,sans-serif; margin: 24px auto; padding: 12px 20px; color: var(--navy); background: var(--sun); border-radius:6px}
+      #load span {max-width: 32rem; padding-inline: 1rem; line-height:1.5}
+      @media(max-height:640px) {#pause dl {row-gap:9px} #pause .row {margin-top:7px}}
+    </style>
+  </head>
+  <body>
+    <canvas
+      id="drive"
+      aria-label="Nagi Island driving game. Use arrow keys or WASD to drive. Drag to orbit. Escape pauses."
+    ></canvas>
+    <div id="load">Nagi Island<span id="status" role="status">FOUR COASTS · LOADING</span><a hidden id="fallback" href="Nagi-Island.zip" download>Download Four Coasts</a></div>
+    <div id="hud">
+      <header id="place">
+        <div class="kicker">NAGI ISLAND</div>
+        <div id="name">Asahi Cape</div>
+      </header>
+      <nav>
+        <button class="round" id="audio" title="Sound (F)" aria-label="Sound" aria-pressed="false">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9h4l5-4v14l-5-4H3z" />
+            <path id="soundpath" d="m16 10 5 5m0-5-5 5" />
+          </svg>
+        </button>
+        <button class="round" id="camera" title="Switch camera (C)" aria-label="Switch camera">
+          <svg viewBox="0 0 24 24">
+            <path d="M2 9q0-2 2-2h3l2-3h6l2 3h3q2 0 2 2v9q0 2-2 2H4q-2 0-2-2Z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+        </button>
+        <button class="round" id="menu" aria-label="Pause and controls" title="Pause (Esc)">
+          <svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14" /></svg>
+        </button>
+      </nav>
+      <button id="mini" title="Island map (M)" aria-label="Island map">
+        <canvas id="radar" width="456" height="456"></canvas>
+      </button>
+      <div id="tools">
+        <button id="switch" title="Switch vehicle (V)">
+          <svg viewBox="0 0 24 24"><path d="M2 8h19l-5-5M22 16H3l5 5" /></svg
+          ><span id="rideName">Kai R</span></button
+        ><button id="boost" data-key="shift" title="Boost (Shift)">
+          <svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7z" /></svg>Boost</button
+        ><button id="focus" data-key="q" title="Slow time (Q)">Focus</button>
+      </div>
+      <div id="gauge">
+        <div id="instruments">
+          <span id="speed">000</span>
+          <div id="units">
+            <div id="gear">N</div>
+            KM/H
+          </div>
+        </div>
+        <div id="tach"></div>
+      </div>
+      <div id="tips">
+        <span><kbd>W A S D</kbd> Drive</span><span><kbd>Space</kbd> Handbrake</span
+        ><span><kbd>C</kbd> Camera</span><span><kbd>M</kbd> Map</span>
+      </div>
+      <div class="pedals" id="steer">
+        <button data-key="a" aria-label="Left">
+          <svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" /></svg></button
+        ><button data-key="d" aria-label="Right">
+          <svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8" /></svg>
+        </button>
+      </div>
+      <div class="pedals" id="power">
+        <button data-key=" " id="hand" aria-label="Handbrake">P</button
+        ><button data-key="s" aria-label="Brake or reverse">
+          <svg viewBox="0 0 24 24"><path d="M4 9l8 8 8-8" /></svg></button
+        ><button data-key="w" aria-label="Accelerate">
+          <svg viewBox="0 0 24 24"><path d="m4 15 8-8 8 8" /></svg>
+        </button>
+      </div>
+      <div id="toast" role="status"></div>
+      <div id="pointer" hidden><b>↑</b><span></span></div>
+    </div>
+    <dialog id="pause">
+      <button class="round close" aria-label="Close">×</button>
+      <h2>Paused</h2>
+      <dl>
+        <dt>Drive</dt>
+        <dd><kbd>W A S D</kbd> / <kbd>↑ ← ↓ →</kbd></dd>
+        <dt>Handbrake</dt>
+        <dd><kbd>Space</kbd></dd>
+        <dt>Orbit and zoom</dt>
+        <dd>Drag · Scroll</dd>
+        <dt>Change view</dt>
+        <dd><kbd>C</kbd></dd>
+        <dt>Hide instruments</dt>
+        <dd><kbd>H</kbd></dd>
+        <dt>Garage / time trial</dt>
+        <dd><kbd>V</kbd> / <kbd>T</kbd></dd>
+        <dt>Boost / slow time</dt>
+        <dd><kbd>Shift</kbd> / <kbd>Q</kbd></dd>
+        <dt>Sound</dt>
+        <dd><kbd>F</kbd></dd>
+        <dt>Return to road</dt>
+        <dd><kbd>R</kbd></dd>
+        <dt>Island map</dt>
+        <dd><kbd>M</kbd></dd>
+      </dl>
+      <button class="action" id="resume">Resume drive</button>
+      <div class="row">
+        <button id="choose">Garage</button><button id="trial">Toggle time trial</button>
+      </div>
+      <div class="row"><button id="light">Switch to sunset</button></div>
+      <div class="row"><button id="export">Download vehicle (.glb)</button></div>
+      <div class="row">
+        <button id="reset">Return to road</button><button id="openmap">Island map</button>
+      </div>
+      <div class="row">
+        <a href="Nagi-Island.zip" download>Full ZIP</a><a href="index.html" download="Nagi-Island.html" id="save">Save HTML</a
+        ><a href="Nagi-source.zip" download id="source">Source code</a>
+      </div>
+    </dialog>
+    <dialog id="garage">
+      <button class="round close" aria-label="Close">×</button>
+      <h2>Garage</h2>
+      <div id="rides"></div>
+      <p>Switch vehicles here, even while moving. Hold Boost to accelerate or Focus to slow time.</p>
+    </dialog>
+    <dialog id="chart">
+      <button class="round close" aria-label="Close">×</button>
+      <h2>Island routes</h2>
+      <canvas id="bigmap" width="1080" height="1080"></canvas>
+      <p>Tap a road to plot a route or choose an island to travel.</p>
+      <div id="ports"></div>
+      <button id="race" class="action">Start time trial</button>
+    </dialog>
+    <script>
+      window.addEventListener('error', () => {
+        if (!document.body.classList.contains('ready')) {
+          const status=document.getElementById('status')
+          if(status.textContent.includes('LOADING'))status.textContent='Unable to start. Reload with hardware acceleration enabled.'
+          document.getElementById('fallback').hidden=location.protocol==='file:'
+        }
+      })
+      setTimeout(() => {
+        /*GAME*/
+      }, 45)
+    </script>
+  </body>
+</html>
