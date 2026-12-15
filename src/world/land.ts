@@ -2,9 +2,7 @@ import * as T from 'three'
 import {
   Batch,
   canvas,
-  label,
   PI,
-  tau,
   sin,
   cos,
   abs,
@@ -15,13 +13,21 @@ import {
   v,
   hypot,
   clamp,
-  rand,
-  pick,
   fog,
-  time,
-} from './mesh'
-import { noiseMap, dusk } from './mesh'
-export const paths = [],
+  noiseMap,
+  dusk,
+} from '../render/mesh'
+
+export interface RoadPoint {
+  x: number
+  z: number
+  u: number
+  w: number
+  offset(distance: number): [number, number]
+}
+export type Road = RoadPoint[]
+export type Region = [name: string, x: number, z: number]
+export const paths: Road[] = [],
   span = 1536,
   O = 768
 const coast = [
@@ -51,7 +57,7 @@ const coast = [
   [-21, 86],
   [8, 53],
 ]
-const height = (x, z) =>
+const height = (x: number, z: number) =>
   10 + sin(z * 0.029) * 1.65 + (cos(x * 0.04) - 1) * 0.96 + sin(x * 0.013) * sin(z * 0.041) * 1.5
 const hills = [
   [-138, -105, 51, 65, 78],
@@ -60,12 +66,12 @@ const hills = [
   [-231, 48, 25, 38, 50],
   [-105, -191, 15, 44, 47],
 ]
-function relief(x, z) {
+function relief(x: number, z: number) {
   let y = 0
   for (let [a, b, h, u, d] of hills) y += h * Math.exp(-(((x - a) / u) ** 2 + ((z - b) / d) ** 2))
   return y
 }
-function road(pts, loop = false) {
+function road(pts: number[][], loop = false) {
   let curve = new T.CatmullRomCurve3(
     pts.map((p) => v(p[0], 0, p[1])),
     loop,
@@ -82,13 +88,14 @@ function road(pts, loop = false) {
       z: p.z,
       u: -t.z,
       w: t.x,
-      offset(d) {
+      offset(d: number): [number, number] {
         return [p.x - t.z * d, p.z + t.x * d]
       },
     }
   })
   if (loop) path[path.length - 1] = path[0]
   paths.push(path)
+  return path
 }
 road(coast, true)
 road([coast[4], [-27, -90], [-65, -45], [-104, -22], [-166, -25], [-220, -8], coast[15]])
@@ -165,7 +172,7 @@ for (let j = 0; j < size; j++) {
   H[j] = terrain
 }
 // Local island axes point inland from each bridge.
-export const isles = [
+const islandSpecs = [
   {
     name: 'Izu',
     place: 'Torii Ridge',
@@ -203,20 +210,19 @@ export const isles = [
     paint: 0x739098,
   },
 ]
-const decks = new Map()
-for (let island of isles) {
+const decks = new Map<number, number>()
+export const isles = islandSpecs.map((island) => {
   const { X, Z, r, dx, dz, peak, port } = island
-  const at = (a, b) => [X + a * dx - b * dz, Z + a * dz + b * dx]
-  island.at = at
+  const at = (a: number, b: number) => [X + a * dx - b * dz, Z + a * dz + b * dx]
+
   const ring = []
   for (let i = 0; i < 16; i++) {
     let a = (i * PI) / 8,
       k = r * (1 + 0.087 * sin(3 * a) + 0.044 * sin(6 * a))
     ring.push(at(-cos(a) * k, sin(a) * k))
   }
-  road(ring, true)
-  island.ring = paths.at(-1)
-  road([
+  const ringRoad = road(ring, true)
+  const pass = road([
     ring[3],
     at(-0.41 * r, 0.56 * r),
     at(-0.25 * r, 0.25 * r),
@@ -225,13 +231,12 @@ for (let island of isles) {
     at(-0.15 * r, -0.56 * r),
     ring[13],
   ])
-  island.pass = paths.at(-1)
+
   const [sx, sz] = coast[port],
     start = H[(sz + O) * span + sx + O]
-  road([coast[port], ring[0]])
-  island.bridge = paths.at(-1)
-  const length = island.bridge.length - 1
-  for (let path of [island.ring, island.pass, island.bridge])
+  const bridge = road([coast[port], ring[0]])
+  const length = bridge.length - 1
+  for (let path of [ringRoad, pass, bridge])
     for (let p of path) {
       for (let z = Math.round(p.z) - 15; z <= p.z + 15; z++)
         for (let x = Math.round(p.x) - 15; x <= p.x + 15; x++) {
@@ -265,10 +270,9 @@ for (let island of isles) {
       H[j] = mix(-3, y, smooth(0, 10, edge))
     }
   const end = H[(ring[0][1] + O) * span + ring[0][0] + O]
-  island.deck = (t) => mix(start, end, t) + sin(PI * t) * 5
+  const deck = (t: number) => mix(start, end, t) + sin(PI * t) * 5
   for (let i = 0; i <= length; i++) {
-    let p = island.bridge[i],
-      t = i / length
+    let p = bridge[i]
     for (let b = -8; b <= 8; b++)
       for (let a = -1; a <= 1; a++) {
         let j = (Math.round(p.z) + O + dx * b + dz * a) * span + Math.round(p.x) + O - dz * b + dx * a
@@ -278,13 +282,14 @@ for (let island of isles) {
         if (!decks.has(j)) decks.set(j, H[j])
         H[j] = mix(
           H[j],
-          island.deck(clamp(u)),
+          deck(clamp(u)),
           (1 - smooth(5.9, 8, abs(b))) * smooth(-0.012, 0.032, u) * smooth(1.012, 0.968, u),
         )
       }
   }
-}
-export function zone(x, z) {
+  return { ...island, at, deck, bridge, ring: ringRoad, pass }
+})
+export function zone(x: number, z: number) {
   return isles.find((k) => {
     let a = (x - k.X) * k.dx + (z - k.Z) * k.dz,
       b = (z - k.Z) * k.dx - (x - k.X) * k.dz
@@ -292,10 +297,10 @@ export function zone(x, z) {
   })
 }
 
-function sqrtSafe(d) {
+function sqrtSafe(d: number) {
   return d === 12000 ? 110 : Math.sqrt(d)
 }
-function read(field, x, z) {
+function read(field: Float32Array, x: number, z: number) {
   let a = x + O,
     b = z + O,
     i = Math.floor(a),
@@ -304,11 +309,11 @@ function read(field, x, z) {
   if (i < 0 || k < 0 || i >= span - 1 || k >= span - 1) return -5
   return mix(mix(field[j], field[j + 1], a - i), mix(field[j + span], field[j + span + 1], a - i), b - k)
 }
-export const ground = (x, z) => read(H, x, z),
-  roadDist = (x, z) => read(dist, x, z)
-export function nearest(x, z) {
+export const ground = (x: number, z: number) => read(H, x, z),
+  roadDist = (x: number, z: number) => read(dist, x, z)
+export function nearest(x: number, z: number) {
   let d = Infinity,
-    goal
+    goal = paths[0][0]
   for (let path of paths)
     for (let p of path) {
       let r = (p.x - x) ** 2 + (p.z - z) ** 2
@@ -319,7 +324,7 @@ export function nearest(x, z) {
     }
   return goal
 }
-export const regions = [
+export const regions: Region[] = [
   ['Asahi Cape', 0, 0],
   ['Beacon Hill', 26, -74],
   ['Aoi Cove', -7, -191],
@@ -331,7 +336,7 @@ export const regions = [
   ['Mount Kiri', -146, -82],
   ['Sora Pass', -144, 17],
 ]
-export function district(x, z) {
+export function district(x: number, z: number) {
   let k = zone(x, z)
   if (k) return k.place
   return regions.reduce((a, b) => (hypot(a[1] - x, a[2] - z) < hypot(b[1] - x, b[2] - z) ? a : b))[0]
@@ -340,9 +345,7 @@ export function atlas() {
   let c = canvas(span),
     m = c.createImageData(span, span)
   for (let i = 0; i < span ** 2; i++) {
-    let x = (i % span) - O,
-      z = Math.floor(i / span) - O,
-      y = H[i],
+    let y = H[i],
       d = land[i],
       q =
         y < 0.05
@@ -367,7 +370,7 @@ export function atlas() {
   for (let [color, w] of [
     ['#426879', 9],
     ['#ffffef', 5.7],
-  ]) {
+  ] as const) {
     c.lineWidth = w
     c.strokeStyle = color
     c.lineJoin = 'round'
@@ -380,8 +383,8 @@ export function atlas() {
   return c.canvas
 }
 const sunMatrix = { value: new T.Matrix4() },
-  shadowDepth = { value: null }
-export function lighting(renderer, scene, car) {
+  shadowDepth: { value: T.DepthTexture | null } = { value: null }
+export function lighting(renderer: T.WebGLRenderer, scene: T.Scene, car: T.Group) {
   const cam = new T.OrthographicCamera(-33, 33, 33, -33, 0.5, 166)
   const map = new T.WebGLRenderTarget(1024, 1024)
   map.depthTexture = new T.DepthTexture(1024, 1024, T.UnsignedIntType)
@@ -443,7 +446,7 @@ function surface() {
  }`,
   })
 }
-export function terrain(scene) {
+export function terrain(scene: T.Scene) {
   const mat = surface(),
     g = new Batch()
   for (let [X, Z, w, h, step, port] of [
@@ -457,7 +460,11 @@ export function terrain(scene) {
         let c = h < 3 ? 0xf4dd98 : h > 41 ? 0x699d54 : 0x84b854
         if (port === 14) c = h > 44 ? 0xdbe7ed : 0x618772
         else if (port === 19) c = h < 5 ? 0xf8da94 : 0xb9bb59
-        const point = (a, b) => [a, min(decks.get((b + O) * span + a + O) ?? Infinity, ground(a, b)), b]
+        const point = (a: number, b: number) => [
+          a,
+          min(decks.get((b + O) * span + a + O) ?? Infinity, ground(a, b)),
+          b,
+        ]
         g.quad(point(x, z), point(x + step, z), point(x + step, z + step), point(x, z + step), c, 0)
       }
   g.build(scene, mat, 1)
@@ -465,11 +472,11 @@ export function terrain(scene) {
     for (let i = 1; i < path.length; i++) {
       let a = path[i - 1],
         b = path[i],
-        point = (p, d, y) => {
+        point = (p: RoadPoint, d: number, y: number) => {
           let [x, z] = p.offset(d)
           return [x, ground(x, z) + y, z]
         }
-      function stripe(l, r, c, h = 0.13, m = 2) {
+      function stripe(l: number, r: number, c: number, h = 0.13, m = 2) {
         g.quad(point(a, l, h), point(a, r, h), point(b, r, h), point(b, l, h), c, m)
       }
       let offset = (j % 5) * 0.008
@@ -485,7 +492,7 @@ export function terrain(scene) {
 }
 
 export function shoreline() {
-  const pixels = Uint8Array.from(land, (d) => clamp(0.685 + d / 66) * 255)
+  const pixels = Uint8Array.from(land, (d: number) => clamp(0.685 + d / 66) * 255)
   const tex = new T.DataTexture(pixels, span, span, T.RedFormat)
   tex.minFilter = tex.magFilter = T.LinearFilter
   tex.needsUpdate = true

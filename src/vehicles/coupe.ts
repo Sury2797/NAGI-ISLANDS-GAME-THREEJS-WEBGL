@@ -1,22 +1,24 @@
+import type { Vehicle, Wheel } from './types'
 import * as T from 'three'
-import { Batch, canvas, label, PI, tau, sin, cos, abs, max, min, mix, smooth, v } from './mesh'
+import { Batch, canvas, label, PI, sin, cos, abs, max, mix, smooth } from '../render/mesh'
+
 const ink = 0x0b0d1c,
   rubber = 0x191925,
   paint = 0xff2328,
   deep = 0xaa0b24,
   steel = 0xc3ccda,
   glow = 0xff9978
-export function coupe() {
+export function coupe(): Vehicle {
   const group = new T.Group(),
     body = new T.Group()
   group.add(body)
   const g = new Batch(),
-    wheels = [],
+    wheels: Wheel[] = [],
     brakes = new Batch()
-  const box = (...p) => g.box(...p),
-    rod = (...p) => g.rod(...p),
-    line = (a, r = 0.007, c = ink) => g.line(a, r, c),
-    panel = (pts, c = paint, m = 2) => g.quad(...pts, c, m)
+  const box = g.box.bind(g),
+    rod = g.rod.bind(g),
+    line = (a: number[][], r = 0.007, c = ink) => g.line(a, r, c),
+    panel = (pts: number[][], c = paint, m = 2) => g.quad(pts[0], pts[1], pts[2], pts[3], c, m)
   // A loft follows the hood, belt and haunches. Wheel wells interrupt the rocker panels.
   const frames = [
     [-2.29, 0.779, 0.575],
@@ -34,14 +36,14 @@ export function coupe() {
     [2.17, 0.941, 0.876],
     [2.26, 0.855, 0.82],
   ]
-  function section(z) {
+  function section(z: number) {
     let i = frames.findIndex((q) => q[0] >= z - 0.00001)
-    if (i <= 0) return i === 0 ? frames[0] : frames.at(-1)
+    if (i <= 0) return i === 0 ? frames[0] : frames[frames.length - 1]
     let a = frames[i - 1],
       b = frames[i]
-    return a.map((x, k) => mix(x, b[k], (z - a[0]) / (b[0] - a[0])))
+    return a.map((x: number, k: number) => mix(x, b[k], (z - a[0]) / (b[0] - a[0])))
   }
-  function contour(s, z) {
+  function contour(s: number, z: number) {
     let [, w, h] = section(z),
       d = abs(abs(z) - 1.398),
       u = 1 - smooth(0.27, 0.7, d),
@@ -61,9 +63,9 @@ export function coupe() {
   }
   let zs = frames.map((q) => q[0])
   for (let s of [-1, 1]) for (let i = 0; i <= 26; i++) zs.push(s * (1.398 + 0.40799 * cos((i * PI) / 26)))
-  zs.sort((a, b) => a - b)
+  zs.sort((a: number, b: number) => a - b)
   for (let s of [-1, 1]) {
-    let prev
+    let prev: number[][] | undefined
     for (let z of zs) {
       let p = contour(s, z)
       if (prev)
@@ -80,16 +82,16 @@ export function coupe() {
       )
     for (let q of [-1, 1]) {
       let z0 = 1.398 * q,
-        inner = [],
-        outer = [],
-        edge = []
+        inner: number[][] = [],
+        outer: number[][] = [],
+        edge: number[][] = []
       for (let i = 0; i <= 30; i++) {
         let t = (PI * i) / 30
         for (let [path, r, off] of [
           [inner, 0.384, 0.034],
           [outer, 0.422, 0.029],
           [edge, 0.454, 0.007],
-        ]) {
+        ] as const) {
           let z = z0 + cos(t) * r,
             y = 0.351 + sin(t) * r,
             w = section(z)[1] + 0.04 + 0.021 * sin(t)
@@ -99,9 +101,9 @@ export function coupe() {
           for (let [a, b, c, m] of [
             [inner, outer, paint, 2],
             [outer, edge, paint, 2],
-          ])
+          ] as const)
             panel([a[i - 1], a[i], b[i], b[i - 1]], c, m)
-          let inset = (p) => [s * 0.66, p[1], p[2]]
+          let inset = (p: number[]) => [s * 0.66, p[1], p[2]]
           panel([inner[i - 1], inner[i], inset(inner[i]), inset(inner[i - 1])], ink, 0)
         }
       }
@@ -138,10 +140,10 @@ export function coupe() {
         [0.66, 1.31, 0.652],
         [0.68, 1.274, 0.815],
       ]
-    const side = (x, y, z) => [s * x, y, z]
+    const side = (x: number, y: number, z: number) => [s * x, y, z]
     for (let i = 0; i < 3; i++)
       panel(
-        [belt[i], top[i], top[i + 1], belt[i + 1]].map((p) => side(...p)),
+        [belt[i], top[i], top[i + 1], belt[i + 1]].map((p) => side(p[0], p[1], p[2])),
         paint,
       )
     let glass = [
@@ -217,7 +219,7 @@ export function coupe() {
     [0.827, 1.27, 0.68],
   ]
   for (let s of [-1, 1]) {
-    let prev
+    let prev: number[][] | undefined
     for (let [z, h, w] of roof) {
       let p = [
         [0, h + 0.027, z],
@@ -235,8 +237,8 @@ export function coupe() {
     )
   }
   for (let rear of [false, true]) {
-    let a = [],
-      b = []
+    let a: number[][] = [],
+      b: number[][] = []
     for (let i = -10; i <= 10; i++) {
       let u = i / 10,
         t = 1 - u * u
@@ -258,7 +260,7 @@ export function coupe() {
     if (rear)
       for (let u = 0.2; u < 0.99; u += 0.116)
         line(
-          a.map((p, i) => p.map((x, j) => mix(x, b[i][j], u) + (j === 1 ? 0.004 : 0))),
+          a.map((p, i) => p.map((x: number, j: number) => mix(x, b[i][j], u) + (j === 1 ? 0.004 : 0))),
           0.002,
           0x27374b,
         )
@@ -385,7 +387,8 @@ export function coupe() {
       swivel.position.set(s * 0.916, 0.361, z)
       group.add(swivel)
       let w = new Batch()
-      const disc = (a, b, r, c, m = 1) => w.rod([s * a, 0, 0], [s * b, 0, 0], r, c, 48, m)
+      const disc = (a: number, b: number, r: number, c: number, m = 1) =>
+        w.rod([s * a, 0, 0], [s * b, 0, 0], r, c, 48, m)
       disc(-0.159, 0.126, 0.365, ink)
       disc(0.125, 0.144, 0.346, rubber)
       disc(0.144, 0.148, 0.313, ink)
@@ -396,14 +399,18 @@ export function coupe() {
       disc(0.161, 0.163, 0.187, 0x343442)
       for (let i = 0; i < 6; i++) {
         let a = (i * PI) / 3
-        let p = (d, t, x) => [s * x, d * cos(a) - t * sin(a), d * sin(a) + t * cos(a)]
+        let p = (d: number, t: number, x: number) => [
+          s * x,
+          d * cos(a) - t * sin(a),
+          d * sin(a) + t * cos(a),
+        ]
         let pts = [
           p(0.051, -0.043, 0.183),
           p(0.267, -0.029, 0.174),
           p(0.267, 0.033, 0.174),
           p(0.051, 0.043, 0.183),
         ]
-        w.quad(...pts, 0xc6c7d1, 4)
+        w.quad(pts[0], pts[1], pts[2], pts[3], 0xc6c7d1, 4)
         w.quad(pts[0], pts[1], p(0.266, -0.043, 0.16), p(0.054, -0.05, 0.163), 0x383344)
         w.line([pts[2], pts[3]], 0.005, steel)
         w.rod(p(0.053, 0, 0.186), p(0.053, 0, 0.193), 0.013, ink, 8)

@@ -3,19 +3,31 @@
   "version": "1.0.0",
   "description": "Nagi Island \u2014 a cel-shaded coastal drive in Three.js",
   "scripts": {
-    "build": "node build.cjs"
+    "format": "prettier --write src scripts package.json tsconfig.json build.cjs page.html README.md .prettierrc.json",
+    "format:check": "prettier --check src scripts package.json tsconfig.json build.cjs page.html README.md .prettierrc.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test scripts/collision.test.mjs",
+    "check": "npm run typecheck && npm run format:check && npm test",
+    "build": "npm run check && node build.cjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
   "dependencies": {
-    "@fontsource/barlow": "^5.3.1",
-    "@fontsource/barlow-condensed": "^5.3.1",
-    "esbuild": "^0.28.2",
-    "fflate": "^0.8.4",
-    "prettier": "^3.10.2",
-    "three": "^0.180.0"
+    "three": "0.180.0"
   },
-  "private": true
+  "private": true,
+  "engines": {
+    "node": ">=22.6.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/three": "0.180.0",
+    "@fontsource/barlow": "5.3.1",
+    "@fontsource/barlow-condensed": "5.3.1",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "prettier": "3.10.2"
+  }
 }

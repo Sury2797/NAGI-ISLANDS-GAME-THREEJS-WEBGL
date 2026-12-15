@@ -16,8 +16,21 @@ Nagi is the starting island. Drive east over the red bridge to Izu's blossom roa
 - Touch controls support simultaneous steering and pedals. Hold P to slide. Tap the vehicle name or minimap to open the garage or routes.
 - Standard gamepad layout uses the left stick to steer, right stick to orbit, triggers for throttle and brake, A for handbrake, B for recovery, X for camera, Y for vehicle, bumpers for focus and boost, and Start for pause.
 
-## Rebuild from Nagi-source.zip
+## Development
 
-Run npm ci and npm run build with Node.js 22 or newer inside the extracted source directory. Outputs go to dist/. The game is an arcade simulation and the shaders are custom GLSL. Rive is optional for the rev display. GLB export uses static portable materials and separate wheel nodes. The game supplies the live reflections, shading and physics.
+Use Node.js 22.6 or newer. Run `npm install` from the repository root or the extracted source archive.
 
-The land, bridges and collision geometry are defined in land.js and props.js. route.js links sampled roads at junctions. tour.js manages checkpoints. car.js and fleet.js build vehicles in metres. mesh.js, land.js and sky.js include the shaders. The HUD is in page.html, instrument.js and game.js.
+- `npm run format` formats the source, tests, configuration and documentation.
+- `npm run check` runs strict TypeScript checks, verifies formatting and tests collisions.
+- `npm run build` runs those checks before bundling the playable HTML and ZIP archives into `dist/`. Existing GLB exports in that directory are included in the offline archive.
+
+## Source guide
+
+`src/main.ts` connects input, the simulation loop and camera to the game systems.
+
+- `game/` handles obstacle and rail contacts, route planning and timed checkpoints.
+- `world/` defines islands, roads, bridges, terrain and scenery.
+- `render/` builds geometry, materials and sky shaders.
+- `vehicles/` builds the cars and bikes and exports static GLB models.
+- `audio/` synthesizes engine and road sounds.
+- `ui/` contains DOM helpers, the optional Rive instrument and styles for `page.html`.

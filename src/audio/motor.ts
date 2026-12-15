@@ -5,13 +5,13 @@ export function motor() {
     master = ctx.createGain()
   master.gain.value = 0
   master.connect(ctx.destination)
-  function buffer(seconds, make) {
+  function buffer(seconds: number, make: (phase: number, index: number) => number) {
     const b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate),
       a = b.getChannelData(0)
     for (let j = 0; j < a.length; j++) a[j] = make(j / a.length, j)
     return b
   }
-  function voice(b, filter, f, q) {
+  function voice(b: AudioBuffer, filter: BiquadFilterType, f: number, q: number) {
     let src = ctx.createBufferSource(),
       eq = ctx.createBiquadFilter(),
       vol = ctx.createGain()
@@ -25,7 +25,7 @@ export function motor() {
     src.start()
     return { src, vol: vol.gain, eq: eq.frequency }
   }
-  const exhaust = buffer(2, (u) => {
+  const exhaust = buffer(2, (u: number) => {
     let p = u * 120,
       i = Math.floor(p),
       x = p - i
@@ -40,15 +40,24 @@ export function motor() {
   const skid = voice(noise, 'bandpass', 1150, 3),
     rush = voice(noise, 'bandpass', 2170, 0.7)
   let hit = 0
-  function set(param, v, t = 0.08) {
+  function set(param: AudioParam, v: number, t = 0.08) {
     param.setTargetAtTime(v, ctx.currentTime, t)
   }
   return {
-    set(enabled) {
+    set(enabled: boolean) {
       if (enabled) ctx.resume()
       set(master.gain, enabled ? 0.54 : 0)
     },
-    run(speed, rpm, gas, dirt, id, slip, boost, impact) {
+    run(
+      speed: number,
+      rpm: number,
+      gas: number,
+      dirt: boolean,
+      id: number,
+      slip: number,
+      boost: boolean,
+      impact: number,
+    ) {
       let s = Math.min(1, speed / 135),
         r = rpm / [1200, 1580, 791, 940][id]
       set(skid.vol, Math.min(0.45, Math.abs(slip) * s * 1.4))

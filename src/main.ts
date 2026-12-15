@@ -1,30 +1,20 @@
+import { resolveContacts } from './game/collision'
+import { element as $, context2D } from './ui/dom'
+import type { RoadPoint, Region } from './world/land'
+import type { Hub } from './game/trial'
 import * as T from 'three'
-import {
-  v,
-  canvas,
-  label,
-  abs,
-  min,
-  max,
-  smooth,
-  mix,
-  sin,
-  cos,
-  atan2,
-  hypot,
-  time,
-  PI,
-  clamp,
-} from './mesh'
-import { dusk } from './mesh'
-import { fleet, vehicle } from './fleet'
-import { trial, hubs } from './tour'
-import { isles, zone } from './land'
-import { coupe } from './car'
-import { terrain, ground, lighting, atlas, paths, nearest, district, regions, roadDist, O } from './land'
-import { populate, blocks, rails } from './props'
-import { scenery } from './sky'
-const $ = (q) => document.querySelector(q)
+import { v, dusk, abs, min, max, smooth, mix, sin, cos, atan2, hypot, time, PI, clamp } from './render/mesh'
+import { fleet, vehicle } from './vehicles/fleet'
+import { trial, hubs } from './game/trial'
+import { coupe } from './vehicles/coupe'
+import { isles, zone, terrain, ground, lighting, atlas, nearest, district, roadDist, O } from './world/land'
+import { populate, blocks, rails } from './world/props'
+import { scenery } from './render/sky'
+import { motor } from './audio/motor'
+import { guide, remaining } from './game/navigation'
+import { dial } from './ui/instrument'
+import { exportCar } from './vehicles/export'
+
 if (!$('#drive').getContext('webgl2', { antialias: true, powerPreference: 'high-performance' })) {
   $('#status').textContent = 'Enable WebGL 2 and reload to drive.'
   throw new Error('WebGL 2 required')
@@ -53,13 +43,12 @@ terrain(scene)
 const wind = populate(scene)
 const shadow = lighting(renderer, scene, car.group)
 const mapImage = atlas()
-import { motor } from './sound'
 const pos = car.group.position
-const keys = new Set(),
+const keys = new Set<string>(),
   pause = $('#pause'),
   chart = $('#chart'),
-  radar = $('#radar').getContext('2d'),
-  big = $('#bigmap').getContext('2d')
+  radar = context2D($('#radar')),
+  big = context2D($('#bigmap'))
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 let speed = 0,
   yaw = 0,
@@ -71,16 +60,16 @@ let speed = 0,
   lift = 0.293,
   zoom = 1,
   started = false,
-  drag = null,
+  drag: { x: number; y: number } | null = null,
   idle = 0,
   last = 0,
   elapsed = 0,
   offroad = false,
   rpm = 880,
-  gear = 'N',
-  target = null,
-  timer,
-  engine,
+  gear: string | number = 'N',
+  target: RoadPoint | null = null,
+  timer: number | undefined,
+  engine: ReturnType<typeof motor> | undefined,
   enabled = false,
   dirty = true
 let chaseBlend = 0,
@@ -103,11 +92,14 @@ let selected = 0,
   focus = 1,
   slow = false,
   analog = 0,
-  gameKeys = new Set(),
-  lastButtons = [],
+  gameKeys = new Set<string>(),
+  lastButtons: boolean[] = [],
   impact = 0
-const available = () => hubs[isles.indexOf(zone(pos.x, pos.z)) + 1]
-function change(i) {
+function available() {
+  const island = zone(pos.x, pos.z)
+  return island ? hubs[isles.indexOf(island) + 1] : hubs[0]
+}
+function change(i: number) {
   if (i !== selected) {
     const next = (rides[i] ??= vehicle(i))
     car.group.visible = false
@@ -124,7 +116,7 @@ function change(i) {
   show()
   note(fleet[i][0] + ' · ' + fleet[i][1])
 }
-for (let [i, [name, kind, acc, limit, turn, grip, color]] of fleet.entries()) {
+for (let [i, [name, kind, , limit, , grip, color]] of fleet.entries()) {
   const b = document.createElement('button')
   b.className = 'ride'
   b.innerHTML =
@@ -142,7 +134,7 @@ for (let [i, [name, kind, acc, limit, turn, grip, color]] of fleet.entries()) {
   b.onclick = () => change(i)
   $('#rides').append(b)
 }
-function travel(h, trialMode = false) {
+function travel(h: Hub, trialMode = false) {
   race.stop()
   target = null
   show()
@@ -184,7 +176,7 @@ function pad() {
       [0, ' '],
       [5, 'shift'],
       [4, 'q'],
-    ])
+    ] as const)
       if (b[i]) gameKeys.add(k)
     if (b[3] && !lastButtons[3]) change((selected + 1) % 4)
     if (b[2] && !lastButtons[2]) cycle()
@@ -198,17 +190,15 @@ function pad() {
 }
 
 const stopped = () => pause.open || garage.open || chart.open || document.hidden
-import { guide, remaining } from './route'
-import { dial } from './instrument'
 const bars = Array.from({ length: 23 }, () => $('#tach').appendChild(document.createElement('i')))
-function note(text, duration = 1750) {
+function note(text: string, duration = 1750) {
   let el = $('#toast')
   el.textContent = text
-  el.style.opacity = 1
+  el.style.opacity = '1'
   clearTimeout(timer)
-  timer = setTimeout(() => (el.style.opacity = 0), duration)
+  timer = window.setTimeout(() => (el.style.opacity = '0'), duration)
 }
-function place(x, z, angle) {
+function place(x: number, z: number, angle: number) {
   yaw = angle
   camYaw = angle
   slip = steer = speed = 0
@@ -233,7 +223,7 @@ function resetKeys() {
   drag = null
   document.querySelectorAll('.pressed').forEach((el) => el.classList.remove('pressed'))
 }
-function show(dialog) {
+function show(dialog?: HTMLDialogElement | null) {
   document.body.classList.remove('hidden')
   resetKeys()
   if (pause.open) pause.close()
@@ -241,7 +231,7 @@ function show(dialog) {
   if (garage.open) garage.close()
   if (dialog === pause) $('#trial').textContent = race.gate ? 'End time trial' : 'Start time trial'
   if (dialog === garage)
-    [...$('#rides').children].forEach((e, i) => e.setAttribute('aria-pressed', i === selected))
+    [...$('#rides').children].forEach((e, i) => e.setAttribute('aria-pressed', String(i === selected)))
   if (dialog === chart)
     $('#race').textContent = race.gate
       ? 'End time trial'
@@ -278,7 +268,7 @@ $('#reset').onclick = () => {
 }
 $('#resume').onclick = () => show()
 for (let d of [pause, chart, garage]) {
-  d.querySelector('.close').onclick = () => show()
+  d.querySelector<HTMLButtonElement>('.close')?.addEventListener('click', () => show())
   d.oncancel = (e) => {
     e.preventDefault()
     show()
@@ -295,8 +285,11 @@ for (let d of [pause, chart, garage]) {
       show()
   }
 }
-if (location.protocol === 'file:' || location.protocol === 'blob:') $('#source').parentElement.hidden = true
-const translate = (e) =>
+if (location.protocol === 'file:' || location.protocol === 'blob:') {
+  const downloads = $('#source').parentElement
+  if (downloads) downloads.hidden = true
+}
+const translate = (e: KeyboardEvent) =>
   ({ ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd' })[e.key] || e.key.toLowerCase()
 addEventListener('keydown', (e) => {
   if (e.altKey || e.metaKey || e.ctrlKey) return
@@ -316,7 +309,7 @@ addEventListener('keydown', (e) => {
   }
   if (stopped()) return
   if (['w', 's', 'a', 'd', ' ', 'shift', 'q'].includes(k)) {
-    if (k === ' ' && e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return
+    if (k === ' ' && e.target instanceof HTMLButtonElement && e.target.matches(':focus-visible')) return
     e.preventDefault()
     keys.add(k)
   }
@@ -340,15 +333,15 @@ document.addEventListener('visibilitychange', () => {
 function stoppedByMenu() {
   return chart.open || pause.open || garage.open
 }
-document.querySelectorAll('[data-key]').forEach((el) => {
+document.querySelectorAll<HTMLButtonElement>('[data-key]').forEach((el) => {
   el.onpointerdown = (e) => {
     e.preventDefault()
     el.setPointerCapture(e.pointerId)
-    keys.add(el.dataset.key)
+    keys.add(el.dataset.key ?? '')
     el.classList.add('pressed')
   }
   el.onlostpointercapture = () => {
-    keys.delete(el.dataset.key)
+    keys.delete(el.dataset.key ?? '')
     el.classList.remove('pressed')
   }
 })
@@ -385,14 +378,14 @@ view.onwheel = (e) => {
   dirty = true
   e.preventDefault()
 }
-function drawMap(ctx, full) {
+function drawMap(ctx: CanvasRenderingContext2D, full: boolean) {
   let W = ctx.canvas.width,
     H = W / 2,
     R = full ? 716 : 147,
     X = full ? -96 : pos.x,
     Z = full ? 180 : pos.z
-  const u = (x) => H + ((x - X) * H) / R,
-    w = (z) => H + ((z - Z) * H) / R
+  const u = (x: number) => H + ((x - X) * H) / R,
+    w = (z: number) => H + ((z - Z) * H) / R
   ctx.fillStyle = '#23658a'
   ctx.fillRect(0, 0, W, W)
   ctx.drawImage(mapImage, u(-O), w(-O), (W * O) / R, (W * O) / R)
@@ -430,7 +423,10 @@ function drawMap(ctx, full) {
     ctx.lineWidth = 7
     ctx.lineJoin = 'round'
     ctx.font = 'bold 46px Road,sans-serif'
-    for (let [name, x, z] of [['Nagi', -156, -70], ...isles.map((k) => [k.name, k.X, k.Z])]) {
+    for (let [name, x, z] of [
+      ['Nagi', -156, -70],
+      ...isles.map((k): Region => [k.name, k.X, k.Z]),
+    ] as Region[]) {
       let left = u(x),
         top = w(z) - 21
       ctx.strokeStyle = '#113850'
@@ -470,7 +466,7 @@ function drawMap(ctx, full) {
   ctx.restore()
 }
 $('#bigmap').onclick = (e) => {
-  let b = e.currentTarget.getBoundingClientRect(),
+  let b = $('#bigmap').getBoundingClientRect(),
     k = 1432 / min(b.width, b.height)
   let x = (e.clientX - b.left - b.width * 0.5) * k - 96,
     z = (e.clientY - b.top - b.height * 0.5) * k + 180
@@ -490,10 +486,10 @@ function instruments() {
   $('#focus').style.setProperty('--fill', focus * 100 + '%')
   $('#name').textContent = district(pos.x, pos.z)
   $('#speed').textContent = String(Math.round(abs(speed) * 3.6)).padStart(3, '0')
-  $('#gear').textContent = gear
+  $('#gear').textContent = String(gear)
   $('#tach').style.setProperty('--rest', 100 - (100 * Math.ceil((rpm / 7600) * 23)) / 23 + '%')
   bars.forEach((b, i) => b.classList.toggle('lit', i < (rpm / 7600) * 23))
-  $('#tips').style.opacity = started ? 0 : 1
+  $('#tips').style.opacity = started ? '0' : '1'
   drawMap(radar, false)
   const mark = race.gate || target
   $('#pointer').hidden = !mark
@@ -511,8 +507,8 @@ function instruments() {
     }
   }
 }
-const active = (k) => Number(keys.has(k) || gameKeys.has(k))
-function step(dt) {
+const active = (k: string) => Number(keys.has(k) || gameKeys.has(k))
+function step(dt: number) {
   const gas = active('w'),
     reverse = active('s'),
     turn = clamp(active('a') - active('d') + analog, -1, 1),
@@ -522,7 +518,7 @@ function step(dt) {
   }
   throttle = gas || reverse
   let old = speed
-  brake = hand || (reverse && speed > 0) || (gas && speed < 0)
+  brake = Boolean(hand || (reverse && speed > 0) || (gas && speed < 0))
   offroad = roadDist(pos.x, pos.z) > 5.18
   const spec = fleet[selected],
     bike = selected > 1
@@ -546,35 +542,11 @@ function step(dt) {
   )
   let x = pos.x - sin(yaw - slip) * speed * dt,
     z = pos.z - cos(yaw - slip) * speed * dt
-  function bump(a, b, r) {
-    const length = bike ? 0.63 : 1.21
-    const axis = clamp((a - x) * sin(yaw) + (b - z) * cos(yaw), -length, length)
-    let dx = x + axis * sin(yaw) - a,
-      dz = z + axis * cos(yaw) - b
-    if (bike) r -= 0.62
-    if (abs(dx) > r || abs(dz) > r) return
-    let d = hypot(mark.x - pos.x, mark.z - pos.z)
-    if (d >= r || !d) return
-    x += (dx * (r - d)) / d
-    z += (dz * (r - d)) / d
-    let approach = (speed * (dx * sin(yaw - slip) + dz * cos(yaw - slip))) / d
-    if (approach > 0) {
-      impact = max(impact, approach)
-      speed *= 1 - 0.92 * min(1, approach / max(0.01, abs(speed)))
-    }
-  }
-  for (let i = 0; i < blocks.length; i++) {
-    let p = blocks[i]
-    if (abs(p[0] - x) < 10) bump(p[0], p[1], p[2] + 1.04)
-  }
-  for (let i = 0; i < rails.length; i++) {
-    let [a, b, c, d] = rails[i]
-    if (abs(a - x) > 8 || abs(b - z) > 8) continue
-    let l = c - a,
-      j = d - b,
-      t = clamp(((x - a) * l + (z - b) * j) / (l * l + j * j))
-    bump(a + t * l, b + t * j, 1.12)
-  }
+  const contact = resolveContacts(x, z, speed, yaw, slip, bike, blocks, rails)
+  x = contact.x
+  z = contact.z
+  speed = contact.speed
+  impact = max(impact, contact.impact)
   let y = ground(x, z)
   if (y < 0.72 || abs(y - ground(pos.x, pos.z)) > max(0.24, abs(speed * dt) * 1.35)) {
     speed *= -0.16
@@ -583,7 +555,8 @@ function step(dt) {
     pos.z = z
   }
   pos.y = ground(pos.x, pos.z) + 0.13 * (1 - smooth(5, 5.65, roadDist(pos.x, pos.z)))
-  const h = (a, b) => ground(pos.x + a * cos(yaw) + b * sin(yaw), pos.z - a * sin(yaw) + b * cos(yaw))
+  const h = (a: number, b: number) =>
+    ground(pos.x + a * cos(yaw) + b * sin(yaw), pos.z - a * sin(yaw) + b * cos(yaw))
   pitch = Math.atan((h(0, -1.38) - h(0, 1.38)) / 2.76)
   roll = Math.atan((h(0.9, 0) - h(-0.9, 0)) / 1.8)
   if (selected) {
@@ -606,12 +579,12 @@ function step(dt) {
   }
   car.tail.visible = !!brake
   let kmh = abs(speed) * 3.6,
-    k = [0, 43, 74, 106, 137].filter((n) => n <= kmh).length
+    k = [0, 43, 74, 106, 137].filter((n: number) => n <= kmh).length
   gear = kmh < 0.5 ? 'N' : speed < 0 ? 'R' : k
   rpm = mix(rpm, clamp(790 + kmh * [0, 135, 79, 56, 44, 37][k] + gas * 270, 850, 7650), dt * 11)
   if (abs(speed) > 0.04) dirty = true
 }
-function follow(dt) {
+function follow(dt: number) {
   idle += dt
   if (started && !drag && mode !== 3 && idle > 0.29 && abs(speed) > 0.1) {
     orb = atan2(sin(orb), cos(orb)) * Math.exp(-dt * (reduced ? 24 : 3.2))
@@ -660,7 +633,7 @@ function follow(dt) {
   }
   camera.updateProjectionMatrix()
 }
-const sceneryTiles = scene.children.filter((o) => o.userData.scenery)
+const sceneryTiles = scene.children.filter((o): o is T.Mesh => o instanceof T.Mesh && o.userData.scenery)
 let frames = 0,
   spent = 0,
   lastDraw = -1
@@ -670,10 +643,11 @@ let lastX = NaN,
 function optimize() {
   for (const o of sceneryTiles) {
     let b = o.geometry.boundingSphere
+    if (!b) continue
     o.visible = b.center.distanceTo(pos) < (o.layers.mask === 1 ? 237 : 390) + b.radius
   }
 }
-function loop(now) {
+function loop(now: number) {
   requestAnimationFrame(loop)
   pad()
   if (stopped()) {
@@ -731,7 +705,6 @@ function loop(now) {
 document.body.classList.add('ready')
 loop(performance.now())
 dial()
-import { exportCar } from './export'
 $('#export').onclick = async () => {
   const button = $('#export')
   try {

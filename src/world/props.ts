@@ -1,39 +1,33 @@
 import * as T from 'three'
-import {
-  Batch,
-  canvas,
-  label,
-  v,
-  rand,
-  pick,
-  tint,
-  PI,
-  tau,
-  sin,
-  cos,
-  abs,
-  max,
-  min,
-  hypot,
-  mix,
-} from './mesh'
-import { ground, isles, paths, roadDist, nearest } from './land'
-export const blocks = [],
-  rails = []
+import { Batch, rand, pick, tint, PI, tau, sin, cos, abs, max, min, hypot, mix } from '../render/mesh'
+import { ground, isles, paths, roadDist } from './land'
+
+export const blocks: [number, number, number][] = [],
+  rails: [number, number, number, number][] = []
 const ink = 0x1d2a3b,
   red = 0xed392c,
   white = 0xfff9df
-export function populate(scene) {
+export function populate(scene: T.Scene) {
   let g = new Batch()
-  const box = (...p) => g.box(...p),
-    rod = (...p) => g.rod(...p)
+  const box = g.box.bind(g),
+    rod = g.rod.bind(g)
   function flush() {
     if (g.p.length) g.build(scene, undefined, 0)
   }
-  function solid(x, z, r) {
+  function solid(x: number, z: number, r: number) {
     blocks.push([x, z, r])
   }
-  function rock(x, y, z, w, h, d, c, n = 8, leaf = false) {
+  function rock(
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    c: number | number[],
+    n = 8,
+    leaf = false,
+  ) {
     const ring = [],
       top = []
     for (let j = 0; j < n; j++) {
@@ -53,7 +47,7 @@ export function populate(scene) {
       g.tri(ring[k], ring[j], low, tint(c, 0.59), 1)
     }
   }
-  function palm(x, z, h) {
+  function palm(x: number, z: number, h: number) {
     if (roadDist(x, z) < 5.85) return
     let y = ground(x, z) - 0.3,
       lean = rand(-0.2, 0.2),
@@ -72,7 +66,7 @@ export function populate(scene) {
         l = rand(0.32, 0.54) * h,
         dy = j / 18 + 0.13,
         c = pick([0x218750, 0x388f36, 0x268148, 0x6cb52b, 0x82b929])
-      let point = (t, b = 0) => [
+      let point = (t: number, b = 0) => [
         a[0] + l * (u * t + w * b),
         a[1] + l * (dy * t - 0.84 * t * t - abs(b) * 0.93),
         a[2] + l * (w * t - u * b),
@@ -89,7 +83,7 @@ export function populate(scene) {
       }
     }
   }
-  function tree(x, z, h, pine = false) {
+  function tree(x: number, z: number, h: number, pine = false) {
     let y = ground(x, z)
     rod([x, y - 0.6, z], [x, y + h * 0.68, z], 0.046 * h, 0x674032, 6, 1, 0.019 * h)
     solid(x, z, h * 0.038)
@@ -122,11 +116,11 @@ export function populate(scene) {
       }
     }
   }
-  function house(x, z, w, d, h, c) {
+  function house(x: number, z: number, w: number, d: number, h: number, c: number) {
     let y = ground(x, z)
     box(x, y + h * 0.5 - 1, z, w, h + 2, d, white)
     for (let s of [-1, 1]) {
-      let p = (a, b, e) => [x + a, y + h + b, z + e]
+      let p = (a: number, b: number, e: number) => [x + a, y + h + b, z + e]
       g.quad(
         p(-w * 0.55, 0, s * d * 0.57),
         p(w * 0.55, 0, s * d * 0.57),
@@ -148,7 +142,8 @@ export function populate(scene) {
   const X = 46,
     Z = -56,
     Y = ground(X, Z)
-  let tower = (a, b, r, c, r2 = r) => rod([X, Y + a, Z], [X, Y + b, Z], r, c, 32, 1, r2)
+  let tower = (a: number, b: number, r: number, c: number, r2 = r) =>
+    rod([X, Y + a, Z], [X, Y + b, Z], r, c, 32, 1, r2)
   tower(-6, 1, 3.6, 0xd4c6a5)
   for (let i = 0; i < 5; i++)
     tower(1 + i * 3.28, 4.28 + i * 3.28, 2.77 - i * 0.226, i % 2 ? red : white, 2.544 - i * 0.226)
@@ -160,7 +155,11 @@ export function populate(scene) {
   tower(21.21, 22.68, 2.1, red, 0.23)
   tower(22, 24.25, 0.087, ink)
   for (let i = 0; i < 16; i++) {
-    let p = (a, r, h) => [X + r * sin((a * tau) / 16), Y + h, Z + r * cos((a * tau) / 16)]
+    let p = (a: number, r: number, h: number) => [
+      X + r * sin((a * tau) / 16),
+      Y + h,
+      Z + r * cos((a * tau) / 16),
+    ]
     rod(p(i, 2.54, 18.45), p(i, 2.54, 19.42), 0.042, ink)
     rod(p(i, 2.54, 19.42), p(i + 1, 2.54, 19.42), 0.049, ink)
     rod(p(i, 1.56, 18.45), p(i, 1.56, 20.87), 0.077, white)
@@ -188,7 +187,7 @@ export function populate(scene) {
     if (roadDist(x, z) > 8)
       house(x, z, rand(6, 10), rand(6, 9), pick([4, 6.7]), pick([0xef6239, 0x2f5265, 0x4773a3]))
   }
-  let wind = []
+  let wind: T.Mesh[] = []
   for (let [x, z] of [
     [-69, 113],
     [-85, 121],
@@ -204,7 +203,7 @@ export function populate(scene) {
     let b = new Batch()
     for (let i = 0; i < 3; i++) {
       let f = (i * tau) / 3,
-        p = (d, t) => [d * sin(f) + t * cos(f), d * cos(f) - t * sin(f), 0]
+        p = (d: number, t: number) => [d * sin(f) + t * cos(f), d * cos(f) - t * sin(f), 0]
       b.quad(p(0.41, 0), p(4, -1.32), p(12, 0), p(4, 0.5), white, 1)
     }
     b.rod([0, 0, -1], [0, 0, 1], 0.89, white, 16)
@@ -214,7 +213,7 @@ export function populate(scene) {
   }
   flush()
   // Cut steel barriers, reflectors and the utility line
-  let previous
+  let previous: number[][] | undefined
   for (let [i, p] of paths[0].entries()) {
     let [x, z] = p.offset(5.27),
       y = ground(x, z)
@@ -246,12 +245,12 @@ export function populate(scene) {
       let [a, b] = p.offset(-6.54),
         h = ground(a, b)
       if (roadDist(a, b) < 5.3) {
-        previous = null
+        previous = undefined
         continue
       }
       let top = h + 9.1
       rod([a, h - 0.66, b], [a, top, b], 0.142, 0x535054, 9, 1, 0.097)
-      let ends = []
+      let ends: number[][] = []
       for (let k of [-1, 1]) {
         let l = top + (k === 1 ? -0.36 : -1.46)
         rod([a - p.u * 1.28, l, b - p.w * 1.28], [a + p.u * 1.28, l, b + p.w * 1.28], 0.062, ink)
@@ -264,7 +263,12 @@ export function populate(scene) {
           if (old) {
             let pts = []
             for (let j = 0; j <= 9; j++)
-              pts.push(end.map((u, n) => mix(old[n], u, j / 9) - (n === 1 ? sin((PI * j) / 9) * 0.75 : 0)))
+              pts.push(
+                end.map(
+                  (u: number, n: number) =>
+                    mix(old[n], u, j / 9) - (n === 1 ? sin((PI * j) / 9) * 0.75 : 0),
+                ),
+              )
             g.line(pts, 0.019, 0x222739, 0, 4)
           }
           ends.push(end)
@@ -327,7 +331,7 @@ export function populate(scene) {
     }
     for (let k = 0; k < 26; k++) {
       let a = (k * tau) / 26
-      let pt = (t, d) => [x + d * sin(t) * r, 0.053, z + d * cos(t) * r * 0.82]
+      let pt = (t: number, d: number) => [x + d * sin(t) * r, 0.053, z + d * cos(t) * r * 0.82]
       g.quad(pt(a, 1), pt(a + 0.22, 1), pt(a + 0.19, 1.16), pt(a, 1.27), 0xabf5f9)
     }
   }
@@ -355,9 +359,9 @@ export function populate(scene) {
   }
   flush()
   for (let k of isles) {
-    const { bridge: path, ring, pass, X, Z, r, dx, dz, paint, port } = k
+    const { bridge: path, pass, X, Z, r, dx, dz, paint, port } = k
     const n = path.length - 1
-    const p = (i, b, h) => {
+    const p = (i: number, b: number, h: number) => {
       let q = path[i]
       return [q.x - dz * b, k.deck(i / n) + h, q.z + dx * b]
     }
@@ -425,7 +429,7 @@ export function populate(scene) {
     if (port === 4)
       for (let i = 40; i < pass.length - 30; i += 31) {
         let q = pass[i],
-          edge = (d, h) => {
+          edge = (d: number, h: number) => {
             let [x, z] = q.offset(d)
             return [x, ground(q.x, q.z) + h, z]
           }
@@ -479,7 +483,7 @@ export function populate(scene) {
         if (g.p.length > 360000) flush()
       }
   flush()
-  return (t) => {
+  return (t: number) => {
     for (let b of wind) b.rotation.z = t * 0.27
   }
 }

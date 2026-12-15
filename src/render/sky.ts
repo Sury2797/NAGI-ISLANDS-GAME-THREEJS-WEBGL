@@ -1,7 +1,8 @@
 import { noiseMap, dusk } from './mesh'
-import { shoreline } from './land'
+import { shoreline } from '../world/land'
 import * as T from 'three'
-import { Batch, canvas, v, PI, tau, sin, cos, smooth, rand, pick, time } from './mesh'
+import { Batch, canvas, PI, tau, sin, cos, rand, pick, time } from './mesh'
+
 // Scalloped cloud banks painted into a cylindrical sky texture.
 function panorama() {
   const c = canvas(8192, 1376)
@@ -12,13 +13,13 @@ function panorama() {
     [0.78, '#26afff'],
     [0.948, '#87e2ff'],
     [1, '#d9f6ff'],
-  ])
+  ] as const)
     gradient.addColorStop(p, col)
   c.fillStyle = gradient
   c.fillRect(0, 0, 8192, 1376)
-  function cloud(x, y, w, h) {
-    let blobs = []
-    function puff(a, b, r) {
+  function cloud(x: number, y: number, w: number, h: number) {
+    let blobs: number[][] = []
+    function puff(a: number, b: number, r: number) {
       blobs.push([a, b, r])
       for (let i = 0; i < 13; i++) {
         let t = rand(0, tau),
@@ -78,7 +79,7 @@ function panorama() {
   t.wrapS = T.RepeatWrapping
   return t
 }
-export function scenery(scene) {
+export function scenery(scene: T.Scene) {
   let sky = new T.Mesh(
     new T.SphereGeometry(930, 64, 32),
     new T.ShaderMaterial({
@@ -151,7 +152,7 @@ void main(){
       let X = x + rand(-w, w),
         Z = z + rand(-w, w),
         Y = h * rand(0.39, 1.14)
-      let p
+      let p: number[][] | undefined
       for (let j = 0; j <= 14; j++) {
         let b = (j * tau) / 14,
           d = w * rand(0.66, 1.1),
@@ -166,7 +167,7 @@ void main(){
     }
   }
   g.build(scene).layers.set(1)
-  const gulls = []
+  const gulls: T.Mesh[] = []
   for (let k = 0; k < 11; k++) {
     let b = new Batch()
     for (let s of [-1, 1]) {
@@ -177,7 +178,7 @@ void main(){
     bird.layers.set(1)
     gulls.push(bird)
   }
-  return (p, t) => {
+  return (p: T.Vector3, t: number) => {
     sky.position.copy(p)
     sea.position.set(p.x, 0, p.z)
     gulls.forEach((b, i) => {

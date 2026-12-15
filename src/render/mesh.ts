@@ -1,9 +1,12 @@
+import { context2D } from '../ui/dom'
 import * as T from 'three'
+
+export type Pigment = number | number[]
 export const { sin, cos, PI, sqrt, abs, min, max, atan2, hypot } = Math,
   tau = 2 * PI,
-  clamp = (x, a = 0, b = 1) => min(b, max(a, x)),
-  mix = (a, b, t) => a + (b - a) * t
-export function smooth(a, b, x) {
+  clamp = (x: number, a = 0, b = 1) => min(b, max(a, x)),
+  mix = (a: number, b: number, t: number) => a + (b - a) * t
+export function smooth(a: number, b: number, x: number) {
   let t = clamp((x - a) / (b - a))
   return t * t * (3 - 2 * t)
 }
@@ -12,10 +15,10 @@ export function rand(a = 0, b = 1) {
   seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
   return mix(a, b, seed / 4294967296)
 }
-export const pick = (a) => a[Math.floor(rand(0, a.length))],
-  v = (...a) => new T.Vector3(...a),
-  rgb = (n) => (Array.isArray(n) ? n : [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]),
-  tint = (c, g) => rgb(c).map((k) => k * g)
+export const pick = <Item>(a: readonly Item[]) => a[Math.floor(rand(0, a.length))],
+  v = (...a: number[]) => new T.Vector3(...a),
+  rgb = (n: Pigment) => (Array.isArray(n) ? n : [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]),
+  tint = (c: Pigment, g: number) => rgb(c).map((k: number) => k * g)
 // Mipmapped, tileable multi-frequency material noise.
 export const dusk = { value: 0 }
 const pixels = new Uint8Array(256 * 256 * 4)
@@ -25,7 +28,7 @@ for (let layer = 0; layer < 4; layer++) {
     let f = Math.sin(129.823 * i + layer * 57.4) * 43104
     return f - Math.floor(f)
   })
-  const sample = (x, z) => cells[(z % count) * count + (x % count)]
+  const sample = (x: number, z: number) => cells[(z % count) * count + (x % count)]
   for (let i = 0; i < 65536; i++) {
     let a = ((i % 256) * count) / 256,
       b = (Math.floor(i / 256) * count) / 256,
@@ -50,11 +53,11 @@ export const time = { value: 0 },
  vec3 graded=mix(col,col*vec3(1.09,.72,.65)+vec3(.035,.0,.042),dusk);
  return mix(graded,mix(vec3(.69,.888,.994),vec3(.97,.57,.48),dusk),1.-exp(-max(dist-22.,0.)*.0032));}`
 export class Batch {
-  p = []
-  c = []
-  n = []
-  m = []
-  tri(a, b, d, col, mode = 0, normal) {
+  p: number[] = []
+  c: number[] = []
+  n: number[] = []
+  m: number[] = []
+  tri(a: number[], b: number[], d: number[], col: Pigment, mode = 0, normal?: number[]) {
     let n =
       normal ||
       v(...b)
@@ -70,12 +73,12 @@ export class Batch {
       this.m.push(mode)
     }
   }
-  quad(a, b, c, d, col, mode, n) {
+  quad(a: number[], b: number[], c: number[], d: number[], col: Pigment, mode = 0, n?: number[]) {
     this.tri(a, b, c, col, mode, n)
     this.tri(a, c, d, col, mode, n)
   }
-  box(x, y, z, w, h, d, col, mode = 1, ang = 0) {
-    let pts = []
+  box(x: number, y: number, z: number, w: number, h: number, d: number, col: Pigment, mode = 1, ang = 0) {
+    let pts: number[][] = []
     for (let i = 0; i < 8; i++) {
       let u = ((i & 1 ? 1 : -1) * w) / 2,
         l = ((i & 2 ? 1 : -1) * d) / 2
@@ -93,9 +96,9 @@ export class Batch {
       [2, 0, 4, 6],
       [1, 3, 7, 5],
     ])
-      this.quad(...f.map((i) => pts[i]), col, mode)
+      this.quad(pts[f[0]], pts[f[1]], pts[f[2]], pts[f[3]], col, mode)
   }
-  rod(a, b, r, col, N = 7, mode = 1, r2 = r) {
+  rod(a: number[], b: number[], r: number, col: Pigment, N = 7, mode = 1, r2 = r) {
     let A = v(...a),
       B = v(...b),
       D = B.clone().sub(A).normalize(),
@@ -103,7 +106,8 @@ export class Batch {
         .crossVectors(D, abs(D.y) > 0.94 ? v(0, 0, 1) : v(0, 1, 0))
         .normalize(),
       V = v().crossVectors(D, U)
-    let p, q
+    let p = a,
+      q = b
     for (let i = 0; i <= N; i++) {
       let t = (i * tau) / N,
         o = U.clone().multiplyScalar(cos(t)).addScaledVector(V, sin(t)),
@@ -118,7 +122,7 @@ export class Batch {
       q = l
     }
   }
-  line(points, r, c, m = 0, N = 5) {
+  line(points: number[][], r: number, c: Pigment, m = 0, N = 5) {
     for (let i = 1; i < points.length; i++) this.rod(points[i - 1], points[i], r, c, N, m)
   }
   geometry() {
@@ -128,7 +132,7 @@ export class Batch {
       ['normal', this.n, 3],
       ['pigment', this.c, 3],
       ['kind', this.m, 1],
-    ])
+    ] as const)
       geo.setAttribute(k, new T.Float32BufferAttribute(arr, n))
     this.p = []
     this.c = []
@@ -136,9 +140,11 @@ export class Batch {
     this.m = []
     return geo
   }
-  build(parent, mat = cel, layer) {
+  build(parent: T.Object3D, mat?: T.ShaderMaterial): T.Mesh
+  build(parent: T.Object3D, mat: T.ShaderMaterial | undefined, layer: number): void
+  build(parent: T.Object3D, mat = cel, layer?: number): T.Mesh | void {
     if (layer !== undefined) {
-      const tiles = new Map()
+      const tiles = new Map<number, Batch>()
       for (let i = 0; i < this.p.length; i += 9) {
         const k = Math.floor(this.p[i] / 64) * 100 + Math.floor(this.p[i + 2] / 64)
         let b = tiles.get(k)
@@ -220,13 +226,22 @@ if(f<.12)c*=.65;
 if(M>3.5&&M<4.5)c*=R.y>.55?1.45:R.y>0.?.87:R.y>-.32?.34:.64;
 gl_FragColor=vec4(haze(c,length(eye)),1.);}`,
 })
-export function canvas(w, h = w) {
+export function canvas(w: number, h = w) {
   let el = document.createElement('canvas')
   el.width = w
   el.height = h
-  return el.getContext('2d', { willReadFrequently: true })
+  return context2D(el)
 }
-export function label(parent, x, y, z, w, h, ctx, ang = 0) {
+export function label(
+  parent: T.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  ctx: CanvasRenderingContext2D,
+  ang = 0,
+) {
   let tex = new T.CanvasTexture(ctx.canvas)
   tex.colorSpace = T.SRGBColorSpace
   tex.anisotropy = 4

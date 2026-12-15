@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { vehicle, fleet } from './fleet'
+
 export async function exportCar(id = 0) {
   let { group, body, wheels, tail } = vehicle(id)
   group.name = fleet[id][0]
@@ -9,23 +10,24 @@ export async function exportCar(id = 0) {
     swivel.name = (front ? 'Front' : 'Rear') + (swivel.position.x < 0 ? ' left' : ' right')
     wheel.name = 'Wheel'
   }
-  let mats = [
+  const materialSpecs: [string, number, number][] = [
     ['Trim', 0.4, 0.2],
     ['Rubber and trim', 0.66, 0.12],
     ['Vermilion', 0.27, 0.24],
     ['Smoked glass', 0.16, 0.42],
     ['Alloy', 0.29, 0.72],
-  ].map(
+  ]
+  const mats = materialSpecs.map(
     ([name, roughness, metalness]) =>
       new T.MeshStandardMaterial({ name, roughness, metalness, vertexColors: true, side: T.DoubleSide }),
   )
   group.traverse((o) => {
-    if (!o.isMesh) return
+    if (!(o instanceof T.Mesh)) return
     if (o.layers.mask !== 1 || o === tail) {
       o.visible = false
       return
     }
-    let geo = o.geometry,
+    let geo: T.BufferGeometry = o.geometry,
       { position, pigment, kind } = geo.attributes
     if (!pigment) {
       o.name = o.position.y < 0.65 ? 'Number plate' : 'Emblem'
@@ -34,7 +36,7 @@ export async function exportCar(id = 0) {
     let rgb = new T.Color(),
       arr = [],
       point = [],
-      ix = mats.map(() => [])
+      ix = mats.map((): number[] => [])
     for (let i = 0; i < position.count; i++) {
       let m = kind.getX(i)
       ix[m].push(i)
@@ -54,7 +56,9 @@ export async function exportCar(id = 0) {
     if (!o.name) o.name = 'Bodywork'
   })
   const file = await new GLTFExporter().parseAsync(group, { binary: true, onlyVisible: true })
-  let url = URL.createObjectURL(new Blob([file], { type: 'model/gltf-binary' })),
+  let url = URL.createObjectURL(
+      new Blob([file instanceof ArrayBuffer ? file : JSON.stringify(file)], { type: 'model/gltf-binary' }),
+    ),
     el = document.createElement('a')
   el.href = url
   el.download = fleet[id][0].replace(' ', '-') + '.glb'

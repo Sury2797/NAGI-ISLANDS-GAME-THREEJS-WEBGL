@@ -1,38 +1,40 @@
+import type { Vehicle, Wheel, VehicleSpec } from './types'
 import * as T from 'three'
-import { Batch, canvas, label, v, tau, sin, cos } from './mesh'
-import { coupe } from './car'
+import { Batch, canvas, label, tau, sin, cos } from '../render/mesh'
+import { coupe } from './coupe'
+
 const dark = 0x101724,
   alloy = 0xc6d3dc,
   bone = 0xfff1cb
-export const fleet = [
+export const fleet: VehicleSpec[] = [
   ['Kai R', 'Street coupe', 9.9, 44, 1, 0.64, 0xff4030],
   ['Sable 4', 'Rally truck', 8.6, 39, 0.88, 0.97, 0xefa52c],
   ['Aero 600', 'Sport bike', 13.1, 53, 1.18, 0.56, 0x26bfdb],
   ['Ridge 250', 'Trail bike', 11.5, 37, 1.34, 1, 0xc3eb4f],
 ]
-export function vehicle(id) {
+export function vehicle(id: number): Vehicle {
   if (!id) return coupe()
   let group = new T.Group(),
     body = new T.Group(),
     g = new Batch(),
     light = new Batch(),
-    wheels = []
+    wheels: Wheel[] = []
   const bike = id > 1,
     trail = id === 3,
     paint = fleet[id][6],
     R = bike ? (trail ? 0.358 : 0.316) : 0.453
   group.add(body)
-  const box = (...a) => g.box(...a),
-    rod = (...a) => g.rod(...a)
-  const ball = (x, y, z, w, h, d, c, m = 1) => {
-    let prev
+  const box = g.box.bind(g),
+    rod = g.rod.bind(g)
+  const ball = (x: number, y: number, z: number, w: number, h: number, d: number, c: number, m = 1) => {
+    let prev: number[][] | undefined
     for (let i = 0; i <= 10; i++) {
       let a = (Math.PI * i) / 10,
-        ring = []
+        ring: number[][] = []
       for (let j = 0; j <= 16; j++) {
         let b = (tau * j) / 16
         ring.push([x + w * sin(a) * cos(b), y + h * cos(a), z + d * sin(a) * sin(b)])
-        if (i && j) g.quad(prev[j - 1], prev[j], ring[j], ring[j - 1], c, m)
+        if (prev && j) g.quad(prev[j - 1], prev[j], ring[j], ring[j - 1], c, m)
       }
       prev = ring
     }
@@ -44,7 +46,7 @@ export function vehicle(id) {
       swivel.position.set(bike ? 0 : s * 0.94, R, z * (bike ? 0.749 : 1.326))
       group.add(swivel)
       let width = bike ? (z < 0 ? 0.076 : 0.102) : 0.173
-      const disc = (r, u, c, m = 1) => w.rod([-u, 0, 0], [u, 0, 0], r, c, 36, m)
+      const disc = (r: number, u: number, c: number, m = 1) => w.rod([-u, 0, 0], [u, 0, 0], r, c, 36, m)
       disc(R, width, dark)
       disc(R * 0.83, width + 0.004, 0x292934)
       disc(R * 0.718, width + 0.007, alloy, 4)
@@ -135,16 +137,16 @@ export function vehicle(id) {
       rod([s * 0.185, 0.63, 0.83], [s * 0.185, 0.642, 0.868], 0.061, dark)
       if (!trail) ball(s * 0.176, 0.549, -0.21, 0.096, 0.281, 0.25, paint, 2)
       // Rider's boots, legs and gauntlets
-      let foot = [s * 0.228, 0.492, 0.18],
-        knee = [s * 0.266, 0.77 + H, -0.139],
+      let foot: [number, number, number] = [s * 0.228, 0.492, 0.18],
+        knee: [number, number, number] = [s * 0.266, 0.77 + H, -0.139],
         hip = [s * 0.115, 0.927 + H, 0.237]
       rod(foot, knee, 0.082, 0x252937, 10)
       rod(knee, hip, 0.111, dark, 10, 1, 0.128)
       ball(...foot, 0.078, 0.074, 0.143, dark)
       ball(...knee, 0.099, 0.105, 0.111, 0x424453)
-      let hand = [s * 0.33, 1 + H, -0.508],
+      let hand: [number, number, number] = [s * 0.33, 1 + H, -0.508],
         elbow = [s * 0.315, 1.104 + H, -0.13],
-        shoulder = [s * 0.193, 1.33 + H, -0.074]
+        shoulder: [number, number, number] = [s * 0.193, 1.33 + H, -0.074]
       rod(hand, elbow, 0.068, dark)
       rod(elbow, shoulder, 0.094, dark)
       ball(...shoulder, 0.106, 0.111, 0.113, paint, 2)
